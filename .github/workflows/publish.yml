@@ -1,0 +1,54 @@
+# Puts parano and nl6 on PyPI when a release is published in the public repository. PyPI trusts this workflow through
+# the environment `pypi`, whose required reviewer approves each upload, so no token is stored. The development
+# repository holds the same file and never runs it.
+name: publish
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer run waits instead: PyPI refuses a file it already holds, so after an upload cancelled halfway, every later
+  # run would fail on the files already up.
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.repository == 'danidss/ParaNO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0  # it publishes no floating major tag
+        with:
+          enable-cache: false
+      - name: Both wheels and sdists
+        run: uv build --all-packages --out-dir dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  # Apart from the build, so that only the upload holds the identity token PyPI trusts.
+  publish:
+    needs: build
+    if: github.repository == 'danidss/ParaNO'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: pypi
+    permissions:
+      id-token: write
+    # Pinned by commit, as this job holds the identity token: a tag or branch could be moved to other code.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

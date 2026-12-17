@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use ParaNO or TheNL6, please cite the paper."
+type: software
+title: "Paradifferential Neural Operators: Better Call Bony for Non-Linear PDEs"
+version: 1.0.0
+authors:
+  - family-names: "Sanchez"
+    given-names: "Daniel"
+  - family-names: "Birdal"
+    given-names: "Tolga"
+  - family-names: "Zafeiriou"
+    given-names: "Stefanos"
+  - family-names: "Foti"
+    given-names: "Simone"
+  - family-names: "Esposito"
+    given-names: "Massimiliano"
+doi: "10.48550/arXiv.2612.19029"
+url: "https://arxiv.org/abs/2612.19029"
+repository-code: "https://github.com/danidss/ParaNO"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Paradifferential Neural Operators: Better Call Bony for Non-Linear PDEs"
+  authors:
+    - family-names: "Sanchez"
+      given-names: "Daniel"
+    - family-names: "Birdal"
+      given-names: "Tolga"
+    - family-names: "Zafeiriou"
+      given-names: "Stefanos"
+    - family-names: "Foti"
+      given-names: "Simone"
+    - family-names: "Esposito"
+      given-names: "Massimiliano"
+  journal: "arXiv preprint arXiv:2612.19029"
+  year: 2026
+  doi: "10.48550/arXiv.2612.19029"

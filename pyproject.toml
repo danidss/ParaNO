@@ -1,0 +1,68 @@
+# The repository's development environment: one uv workspace holding the two packages (parano, nl6) and what the
+# paper harness imports. It is not a package itself: `python -m paper` runs from the repository root. To use only the
+# model or the benchmarks, install those packages with pip (see the README).
+#
+#   uv sync                                        CPU PyTorch (laptops, CI): the default groups, dev and cpu
+#   uv sync --locked --no-group cpu --group cu126  a GPU host: CUDA PyTorch
+#
+# Every GPU host runs the same build, so a run's numbers do not depend on the build. On a GPU host, sync into the
+# host's environment (UV_PROJECT_ENVIRONMENT=<env>) and run that environment's python: `uv run` would sync the default
+# groups again and bring CPU PyTorch back. To leave the dev tools out, use `--no-group dev`, never
+# `--no-default-groups`: with no PyTorch group, torch comes from PyPI, built for another CUDA.
+
+[project]
+name = "parano-repo"
+version = "0"
+description = "Development environment of the ParaNO repository (not a package)"
+requires-python = "==3.12.*"  # the Python of every environment
+dependencies = [
+    "parano",
+    "nl6",
+    "scipy",  # paper/benchmarks: the Geo-PDE MATLAB files
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff==0.16.9", "wandb", "matplotlib"]
+cpu = ["torch"]
+cu126 = ["torch"]
+
+[tool.uv]
+package = false
+default-groups = ["dev", "cpu"]
+conflicts = [[{ group = "cpu" }, { group = "cu126" }]]
+# The PyTorch the published checkpoints are checked on, built for CUDA 12.6, which every host's driver runs; change it
+# in its own commit, after checking them again on every host.
+constraint-dependencies = ["torch==2.10.*"]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.workspace]
+members = ["parano", "nl6"]
+
+[tool.uv.sources]
+parano = { workspace = true }
+nl6 = { workspace = true }
+torch = [
+    { index = "pytorch-cpu", group = "cpu" },
+    { index = "pytorch-cu126", group = "cu126" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.pytest.ini_options]
+# The paper harness is a folder of the root, not an installed package: its tests import it from there, as
+# `python -m paper` does.
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E9", "F"]

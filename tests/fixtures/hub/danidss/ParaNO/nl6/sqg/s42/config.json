@@ -1,0 +1,30 @@
+{
+  "format": "parano/2",
+  "config": {
+    "in_channels": 10,
+    "out_channels": 1,
+    "grid": [
+      8,
+      8
+    ],
+    "width": 4,
+    "depth": 1,
+    "rank": 2,
+    "linear_rank": 2,
+    "modes": [
+      8,
+      5
+    ],
+    "linear_modes": [
+      4,
+      3
+    ],
+    "time_steps": null,
+    "grid_coordinates": false,
+    "inverse_fft": "hermitian"
+  },
+  "normalizers": {
+    "input": true,
+    "output": true
+  }
+}

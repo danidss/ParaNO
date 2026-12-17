@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "parano"
+version = "1.0.0"
+description = "ParaNO: Paradifferential Neural Operators (arXiv:2612.19029)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    { name = "Daniel Sanchez" },
+    { name = "Tolga Birdal" },
+    { name = "Stefanos Zafeiriou" },
+    { name = "Simone Foti" },
+    { name = "Massimiliano Esposito" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+]
+dependencies = ["torch>=2.4", "numpy>=1.24", "safetensors>=0.4", "huggingface_hub>=0.34"]
+
+[project.urls]
+Homepage = "https://circle-group.github.io/research/ParaNO"
+Repository = "https://github.com/danidss/ParaNO"
+Paper = "https://arxiv.org/abs/2612.19029"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/parano"]
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,150 @@
+# What the main text of arXiv:2612.19029v1 prints about ParaNO, as printed, so that `python -m paper reproduce` judges
+# measured values at the paper's own digits. Tab. 1-3 print relative L2 test errors x1e-3. Baselines are kept only
+# where a headline claim is computed from them; † marks Tab. 3's medians over five seeds.
+
+[tab1."geo_pde/navier_stokes"]
+printed = "23.91 ± 1.18"
+known_difference = "the paper scored this cell with TF32 on an H200"
+
+[tab1."geo_pde/darcy"]
+printed = "4.92 ± 0.14"
+
+[tab1."geo_pde/plasticity"]
+printed = "0.39 ± 0.02"
+
+[tab1."geo_pde/airfoil"]
+printed = "5.71 ± 0.19"
+
+[tab1."geo_pde/pipe"]
+printed = "5.45 ± 0.16"
+
+[tab2."the_well/rayleigh_benard"]
+printed = "57.82 ± 0.14"
+
+[tab2."the_well/shear_flow"]
+printed = "25.03 ± 0.35"
+
+[tab3."nl6/dno"]
+printed = "1.36 ± 0.05"
+
+[tab3."nl6/hyp"]
+printed = "3.03 ± 0.21"
+
+[tab3."nl6/ks"]
+printed = "6.23 ± 0.48"
+
+[tab3."nl6/sqg"]
+printed = "2.83 ± 0.20"
+
+[tab3."nl6/stf"]
+printed = "8.54 ± 0.28"
+
+[tab3."nl6/vaw"]
+printed = "0.72 ± 0.04"
+
+# Fig. 1 plots ParaNO at its parameter count, taken from Tab. A7, which prints it exactly; Tab. A4 rounds it to millions.
+[fig1]
+parameters = "1,976,600"
+derives_from = "geo_pde/navier_stokes"
+
+# The sample each column of Fig. 5 shows, by its position in the loaded test split.
+[fig5]
+"nl6/dno" = 170
+"nl6/hyp" = 100
+"nl6/ks" = 119
+"nl6/sqg" = 157
+"nl6/stf" = 30
+"nl6/vaw" = 42
+"geo_pde/navier_stokes" = 172
+
+# Each claim holds every form the text prints it in, and the task (`on`) and baseline (`over`) the text names.
+[claims.navier_stokes]
+printed = ["23%"]
+measure = "error_reduction"
+derives_from = ["geo_pde/navier_stokes"]
+over = "HO-FNO"
+
+[claims.rayleigh_benard]
+printed = ["13%"]
+measure = "error_reduction"
+derives_from = ["the_well/rayleigh_benard"]
+
+[claims.shear_flow]
+printed = ["22%"]
+measure = "error_reduction"
+derives_from = ["the_well/shear_flow"]
+
+[claims.tasks_won]
+printed = ["five of six", "five out of six", "five of the six"]
+measure = "tasks_won"
+derives_from = ["nl6/dno", "nl6/hyp", "nl6/ks", "nl6/sqg", "nl6/stf", "nl6/vaw"]
+
+[claims.smallest_margin]
+printed = ["1.56×", "1.6×"]
+measure = "smallest_margin"
+derives_from = ["nl6/dno", "nl6/hyp", "nl6/ks", "nl6/sqg", "nl6/stf", "nl6/vaw"]
+on = "nl6/stf"
+over = "HO-FNO"
+
+[claims.largest_margin]
+printed = ["3.7×"]
+measure = "largest_margin"
+derives_from = ["nl6/dno", "nl6/hyp", "nl6/ks", "nl6/sqg", "nl6/stf", "nl6/vaw"]
+on = "nl6/sqg"
+over = "HO-FNO"
+
+[baselines.tab1."geo_pde/navier_stokes"]
+Transolver = "116.23 ± 38.50"
+LaMO = "35.43 ± 3.31"
+SAOT = "43.99 ± 0.83"
+MSPT = "53.38 ± 0.89"
+CATO = "41.87 ± 1.19"
+HO-FNO = "31.25 ± 0.20"
+
+[baselines.tab2."the_well/rayleigh_benard"]
+LaMO = "70.90 ± 0.46"
+CATO = "66.22 ± 0.37"
+HO-FNO = "79.05 ± 0.38"
+"FNO(+)" = "81.74 ± 0.56"
+
+[baselines.tab2."the_well/shear_flow"]
+LaMO = "39.56 ± 0.69"
+CATO = "32.14 ± 0.39"
+HO-FNO = "48.49 ± 0.13"
+"FNO(+)" = "55.45 ± 0.78"
+
+[baselines.tab3."nl6/dno"]
+LaMO = "7.89 ± 0.16"
+CATO = "6.59 ± 2.02†"
+HO-FNO = "4.10 ± 0.17"
+"FNO(+)" = "4.11 ± 0.15"
+
+[baselines.tab3."nl6/hyp"]
+LaMO = "7.58 ± 0.09"
+CATO = "2.30 ± 0.06"
+HO-FNO = "4.83 ± 0.29"
+"FNO(+)" = "3.76 ± 0.04"
+
+[baselines.tab3."nl6/ks"]
+LaMO = "18.20 ± 0.19"
+CATO = "10.08 ± 0.87"
+HO-FNO = "12.16 ± 0.17"
+"FNO(+)" = "12.92 ± 0.42"
+
+[baselines.tab3."nl6/sqg"]
+LaMO = "17.05 ± 0.49"
+CATO = "14.78 ± 7.22†"
+HO-FNO = "10.60 ± 0.09"
+"FNO(+)" = "12.47 ± 0.64"
+
+[baselines.tab3."nl6/stf"]
+LaMO = "16.56 ± 1.03"
+CATO = "23.18 ± 0.56"
+HO-FNO = "13.31 ± 0.39"
+"FNO(+)" = "17.71 ± 0.98"
+
+[baselines.tab3."nl6/vaw"]
+LaMO = "3.54 ± 0.71"
+CATO = "1.56 ± 13.66†"
+HO-FNO = "1.70 ± 0.11"
+"FNO(+)" = "2.19 ± 0.09"

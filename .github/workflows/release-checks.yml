@@ -1,0 +1,186 @@
+# What a release waits on besides the tests: both packages build, install and run on every system, and the published
+# files still give their records and the paper's numbers. These download gigabytes and run for minutes, so they run on
+# the way to a release only.
+name: release-checks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # one syntax on Windows too
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0  # it publishes no floating major tag
+        with:
+          enable-cache: false
+      - name: Both wheels and sdists
+        run: uv build --all-packages --out-dir dist  # each wheel is built from its sdist, which checks both
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, python: "3.10"}  # the oldest Python the packages support
+          - {os: ubuntu-latest, python: "3.13"}
+          - {os: macos-latest, python: "3.13"}
+          - {os: windows-latest, python: "3.13"}
+          # The lowest versions the packages accept, which no other leg installs; torch 2.4 has no wheels for 3.13.
+          - {os: ubuntu-latest, python: "3.10", resolution: lowest-direct}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v8
+        if: matrix.resolution != 'lowest-direct'
+        with:
+          name: dist
+          path: dist
+      # The README's order: a CPU-only PyTorch first. The repository's own environment is never built, so the clone
+      # runs on the two wheels alone.
+      - name: Install CPU PyTorch, then the wheels
+        if: matrix.resolution != 'lowest-direct'
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install dist/*.whl pytest
+      - uses: astral-sh/setup-uv@v10.2.0
+        if: matrix.resolution == 'lowest-direct'
+        with:
+          enable-cache: false
+      # From the package folders: uv takes a folder's dependencies as direct, but a wheel's or an sdist's as transitive,
+      # which it would resolve to their newest versions. Without the repository's settings, which pin its own PyTorch.
+      - name: Install the packages at the lowest versions they accept
+        if: matrix.resolution == 'lowest-direct'
+        env:
+          UV_NO_CONFIG: "1"
+          UV_SYSTEM_PYTHON: "1"
+        run: |
+          uv pip install --resolution lowest-direct --torch-backend cpu ./parano ./nl6
+          uv pip install pytest
+      - name: examples
+        run: python -m pytest tests/test_examples.py -q
+      - name: parano and nl6 tests at the lowest versions
+        if: matrix.resolution == 'lowest-direct'  # the tests workflow runs them on the locked versions
+        run: python -m pytest parano/tests nl6/tests -q
+      - name: paper list
+        if: matrix.python != '3.10'  # paper reads TOML with the standard library, from Python 3.11, as the README says
+        run: python -m paper list
+      - name: paper reproduce
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}  # while the Hugging Face repositories are private
+        run: python -m paper reproduce tab3 --seeds 42 --samples 1
+
+  reproduce-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20  # about twice the 9 minutes a cold run should take, so a slow runner does not cancel it
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}  # while the Hugging Face repositories are private
+      PYTHONUNBUFFERED: "1"  # each line reaches the log when printed, so a cancelled run still shows how far it got
+      # Test samples scored per seed of each cell. On GitHub's runner, 4 took 23 minutes over these cells, so 1 keeps a
+      # cold run near 10 minutes.
+      SAMPLES: 1
+      # One cell per path through the code: an operator, a rollout, time queries, grid coordinates with per-point
+      # normalisers, Navier-Stokes and The Well. A packed cell, if the code pins one, joins them.
+      CELLS_PER_PATH: nl6/dno nl6/ks geo_pde/plasticity geo_pde/airfoil geo_pde/navier_stokes the_well/rayleigh_benard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install
+        run: uv sync --locked
+      # Read from the code, never copied here, so the cache follows the pins.
+      - name: Read what the code pins
+        id: pins
+        run: |
+          uv run --no-sync python - >> "$GITHUB_OUTPUT" <<'EOF'
+          import os
+
+          from paper import benchmarks
+          from paper.cells import CELLS
+          from parano import pretrained
+
+          revisions = [pretrained.REVISION, *(module.REVISION for module in benchmarks.BENCHMARKS.values())]
+          packed = [cell.id for cell in CELLS.values() if cell.inverse_fft == "packed"][:1]
+          print("revisions=" + "-".join(revisions))
+          print("cells=" + " ".join([*os.environ["CELLS_PER_PATH"].split(), *packed]))
+          EOF
+      # The folders parano, nl6 and paper download into by default. No restore-keys: a file kept from another
+      # revision fails its SHA-256 check instead of being replaced.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/huggingface/hub
+            ~/.cache/nl6
+            ~/.cache/paper
+          key: published-files-${{ steps.pins.outputs.revisions }}
+      - name: The records against the paper, and every published config against its cell
+        run: uv run --no-sync python -m paper reproduce all --records
+      - name: Every TheNL6 task's published files against the recipe nl6 holds
+        run: uv run --no-sync python -m pytest .github/release-checks -q
+      # Each cell's files are fetched, then scored, each timed, so the log shows where the job's time goes. The files
+      # are those reproduce reads, fetched where it looks for them.
+      - name: Fetch each cell's published weights and test split
+        env:
+          CELLS: ${{ steps.pins.outputs.cells }}
+        run: |
+          uv run --no-sync python - <<'EOF'
+          import os
+          import time
+
+          from huggingface_hub import hf_hub_download
+
+          from parano.pretrained import SEEDS
+          from paper.cells import cell
+          from paper.reproduce import Options, downloads, model_files
+
+          for name in os.environ["CELLS"].split():
+              needed = downloads.needed([cell(name)], SEEDS, model_files=model_files(Options()), data=True)
+              print(f"{name}: {downloads.describe(needed)}")
+              start = time.monotonic()
+              for repository, paths in needed.items():
+                  for path in paths:
+                      hf_hub_download(repository.name, path, repo_type=repository.kind, revision=repository.revision,
+                                      local_dir=repository.folder)
+              print(f"{name}: fetched in {time.monotonic() - start:.0f} s")
+          EOF
+      # Every published seed, as a reader's --samples run scores them.
+      - name: The first test samples of every seed of one cell per path against their records
+        env:
+          CELLS: ${{ steps.pins.outputs.cells }}
+        run: |
+          failed=0
+          for name in $CELLS; do
+            start=$SECONDS
+            uv run --no-sync python -m paper reproduce "$name" --samples "$SAMPLES" || failed=1
+            echo "$name: scored in $((SECONDS - start)) s"
+          done
+          exit "$failed"

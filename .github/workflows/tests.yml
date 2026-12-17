@@ -1,0 +1,107 @@
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read  # the filter lists a pull request's files through the API
+    # Pushes and manual runs leave these empty, as does a failed filter: the jobs below skip only on 'false', so an
+    # unknown change set runs everything.
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@v4.0.3
+        with:
+          # A filter's own job and test count as its changes, so editing a check runs it.
+          filters: |
+            code:
+              - '**/*.py'
+              - '**/pyproject.toml'
+              - uv.lock
+              - .python-version
+              - paper/reported.toml
+              - '**/fixtures/**'
+              - 'examples/**'
+              - '.github/workflows/**'
+              # The tests check these documents' commands and tables against the code.
+              - '**/README.md'
+              - '**/*CARD.md'
+            docs:
+              - '**/*.md'
+              - CITATION.cff
+              - '**/LICENSE'  # the docs tests keep each package's copy identical to the root's
+              - 'examples/**'
+              - tests/test_docs.py
+              - '.github/workflows/**'
+
+  docs:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0  # it publishes no floating major tag
+        with:
+          enable-cache: false  # a cache saved here, holding only pytest, would take the tests job's key
+      - name: docs
+        run: uvx pytest --noconftest -q tests/test_docs.py
+
+  # Always runs, so the check waited on reports on every change: it fails when docs failed, and its other steps run
+  # when code changed.
+  tests:
+    needs: [changes, docs]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: docs passed
+        if: needs.docs.result != 'success' && needs.docs.result != 'skipped'
+        run: exit 1  # the check the release waits on must fail when the docs check does
+      - if: needs.changes.outputs.code != 'false'
+        uses: actions/checkout@v7
+      - if: needs.changes.outputs.code != 'false'
+        uses: astral-sh/setup-uv@v10.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install
+        if: needs.changes.outputs.code != 'false'
+        run: uv sync --locked
+      - name: ruff
+        if: needs.changes.outputs.code != 'false'
+        run: uv run --no-sync ruff check
+      - name: parano
+        if: needs.changes.outputs.code != 'false'
+        run: uv run --no-sync python -m pytest parano/tests -q
+      - name: nl6
+        if: needs.changes.outputs.code != 'false'
+        run: uv run --no-sync python -m pytest nl6/tests -q
+      - name: paper
+        if: needs.changes.outputs.code != 'false'
+        run: uv run --no-sync python -m pytest paper/tests -q
+      - name: cross-package
+        if: needs.changes.outputs.code != 'false'
+        run: uv run --no-sync python -m pytest tests -q
+      # A bare pytest at the root runs every test folder in one session, where two folders' test modules or fixtures
+      # can clash although each folder passes alone.
+      - name: every folder in one session
+        if: needs.changes.outputs.code != 'false'
+        run: uv run --no-sync python -m pytest -q
